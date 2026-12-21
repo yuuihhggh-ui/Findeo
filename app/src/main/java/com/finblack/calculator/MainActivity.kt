@@ -30,6 +30,7 @@ private val SurfaceDark = Color(0xFF0E1015)
 private val BorderDark = Color(0xFF222633)
 private val Emerald = Color(0xFF10B981)
 private val Indigo = Color(0xFF6366F1)
+private val Amber = Color(0xFFF59E0B)
 private val Rose = Color(0xFFF43F5E)
 
 private fun fmtMoney(value: Double, currency: String): String {
@@ -120,7 +121,7 @@ fun FinBlackApp() {
 }
 
 @Composable
-fun DarkInput(label: String, value: String, onChange: (String) -> Unit) {
+fun DarkInput(label: String, value: String, accent: Color = Emerald, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -132,7 +133,7 @@ fun DarkInput(label: String, value: String, onChange: (String) -> Unit) {
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = Color(0xFF07080B),
             unfocusedContainerColor = Color(0xFF07080B),
-            focusedBorderColor = Emerald,
+            focusedBorderColor = accent,
             unfocusedBorderColor = BorderDark,
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White
@@ -149,14 +150,21 @@ fun DepositScreen(currency: String) {
     var tax by remember { mutableStateOf("0") }
     var cap by remember { mutableStateOf(Capitalization.MONTHLY) }
 
+    val mCount = (months.toIntOrNull() ?: 1).coerceIn(1, 360)
+    val principalVal = amount.toDoubleOrNull() ?: 0.0
+    val rateVal = rate.toDoubleOrNull() ?: 0.0
+    val taxVal = (tax.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 99.0)
+
     val result = FinanceMath.calculateDeposit(
-        principal = amount.toDoubleOrNull() ?: 0.0,
-        annualRatePercent = rate.toDoubleOrNull() ?: 0.0,
-        months = months.toIntOrNull() ?: 1,
+        principal = principalVal,
+        annualRatePercent = rateVal,
+        months = mCount,
         monthlyTopUp = topUp.toDoubleOrNull() ?: 0.0,
         cap = cap,
-        taxPercent = tax.toDoubleOrNull() ?: 0.0
+        taxPercent = taxVal
     )
+    val avgMonthly = result.profit / mCount
+    val firstMonth = principalVal * (rateVal / 100.0 / 12.0) * (1.0 - taxVal / 100.0)
 
     Column(
         modifier = Modifier
@@ -169,23 +177,47 @@ fun DepositScreen(currency: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF0D1713), RoundedCornerShape(18.dp))
-                .border(1.dp, Emerald.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                .border(1.dp, Emerald.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
                 .padding(18.dp)
         ) {
             Text("ИТОГОВАЯ СУММА", color = Emerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(fmtMoney(result.finalTotal, currency), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("Вложено", color = Color(0xFF9CA3AF), fontSize = 11.sp)
+                    Text("Вложено всего", color = Color(0xFF9CA3AF), fontSize = 11.sp)
                     Text(fmtMoney(result.invested, currency), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
                 Column {
-                    Text("Доход", color = Color(0xFF9CA3AF), fontSize = 11.sp)
+                    Text("Общий доход", color = Color(0xFF9CA3AF), fontSize = 11.sp)
                     Text("+" + fmtMoney(result.profit, currency), color = Emerald, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF080F0C), RoundedCornerShape(12.dp))
+                    .border(1.dp, Color(0xFF1A2E25), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("Доход в месяц (ср.)", color = Color(0xFF9CA3AF), fontSize = 11.sp)
+                    Text("+" + fmtMoney(avgMonthly, currency), color = Emerald, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                Column {
+                    Text("Эффект. ставка", color = Color(0xFF9CA3AF), fontSize = 11.sp)
+                    Text(String.format(Locale.US, "%.2f%%", result.effectiveRate), color = Amber, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "За 1-й месяц: +" + fmtMoney(firstMonth, currency),
+                color = Color(0xFF9CA3AF),
+                fontSize = 11.sp
+            )
         }
 
         DarkInput("Начальная сумма", amount) { amount = it }
@@ -194,13 +226,45 @@ fun DepositScreen(currency: String) {
         DarkInput("Пополнение в месяц", topUp) { topUp = it }
         DarkInput("Налог (%)", tax) { tax = it }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Capitalization.MONTHLY, Capitalization.NONE).forEach { mode ->
-                FilterChip(
-                    selected = cap == mode,
-                    onClick = { cap = mode },
-                    label = { Text(mode.label, fontSize = 12.sp) }
-                )
+        Text(
+            "Варианты капитализации",
+            color = Color(0xFFD1D5DB),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Capitalization.MONTHLY, Capitalization.QUARTERLY).forEach { mode ->
+                    FilterChip(
+                        selected = cap == mode,
+                        onClick = { cap = mode },
+                        modifier = Modifier.weight(1f),
+                        label = { Text(mode.label, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Emerald.copy(alpha = 0.2f),
+                            selectedLabelColor = Emerald,
+                            containerColor = Color(0xFF0E1015),
+                            labelColor = Color(0xFFD1D5DB)
+                        )
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Capitalization.YEARLY, Capitalization.NONE).forEach { mode ->
+                    FilterChip(
+                        selected = cap == mode,
+                        onClick = { cap = mode },
+                        modifier = Modifier.weight(1f),
+                        label = { Text(mode.label, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Emerald.copy(alpha = 0.2f),
+                            selectedLabelColor = Emerald,
+                            containerColor = Color(0xFF0E1015),
+                            labelColor = Color(0xFFD1D5DB)
+                        )
+                    )
+                }
             }
         }
     }
@@ -246,6 +310,9 @@ fun LoanScreen(currency: String) {
             )
             Spacer(Modifier.height(4.dp))
             Text(fmtMoney(result.firstPayment, currency), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+            if (loanType == LoanType.DIFF) {
+                Text("Последний платёж: " + fmtMoney(result.lastPayment, currency), color = Color(0xFF9CA3AF), fontSize = 11.sp)
+            }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
@@ -268,18 +335,25 @@ fun LoanScreen(currency: String) {
             }
         }
 
-        DarkInput("Сумма кредита / стоимость", price) { price = it }
-        DarkInput("Первоначальный взнос", down) { down = it }
-        DarkInput("Ставка (% годовых)", rate) { rate = it }
-        DarkInput("Срок (месяцев)", months) { months = it }
-        DarkInput("Досрочное погашение в мес.", extra) { extra = it }
+        DarkInput("Сумма кредита / стоимость", price, Indigo) { price = it }
+        DarkInput("Первоначальный взнос", down, Indigo) { down = it }
+        DarkInput("Ставка (% годовых)", rate, Indigo) { rate = it }
+        DarkInput("Срок (месяцев)", months, Indigo) { months = it }
+        DarkInput("Досрочное погашение в мес.", extra, Indigo) { extra = it }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LoanType.entries.forEach { t ->
                 FilterChip(
                     selected = loanType == t,
                     onClick = { loanType = t },
-                    label = { Text(t.label, fontSize = 12.sp) }
+                    modifier = Modifier.weight(1f),
+                    label = { Text(t.label, fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Indigo.copy(alpha = 0.2f),
+                        selectedLabelColor = Indigo,
+                        containerColor = Color(0xFF0E1015),
+                        labelColor = Color(0xFFD1D5DB)
+                    )
                 )
             }
         }
